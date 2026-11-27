@@ -10,6 +10,7 @@ Student implementation file for DeepCore search algorithms.
 
 from collections import deque
 import heapq
+import itertools
 import math
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
@@ -84,9 +85,68 @@ def breadth_first_search(env: DeepCoreEnv) -> Optional[SearchMetrics]:
 # =============================================================================
 # 2. Depth-First Search (DFS) & Iterative Deepening Search (IDS) — [STUDENT TODO]
 # =============================================================================
+LIMIT_MESSAGE = "Expansion limit reached."
+INF = math.inf
+
+
+def _finish_solved(
+    metrics: SearchMetrics,
+    parent: Dict[DeepCoreState, Tuple[Optional[DeepCoreState], Optional[str]]],
+    goal: DeepCoreState,
+    cost: int,
+) -> SearchMetrics:
+    metrics.solved = True
+    metrics.solution_actions = _reconstruct_path(parent, goal)
+    metrics.total_cost = cost
+    metrics.status_message = "Solved."
+    return metrics
+
+
 def depth_first_search(env: DeepCoreEnv, max_expansions: Optional[int] = None) -> Optional[SearchMetrics]:
-    """TODO: Implement Depth-First Graph Search using a LIFO Stack."""
-    raise NotImplementedError
+    """
+    Depth-First Graph Search with a LIFO stack and an explored set.
+
+    A state is marked explored when it is popped (true DFS order); the goal test
+    is also applied at pop time.  Not optimal and (with a graph-search explored
+    set) complete on finite state spaces.
+    """
+    metrics = SearchMetrics(algorithm_name="DFS")
+    start = env.get_initial_state()
+    if env.is_goal(start):
+        metrics.solved = True
+        return metrics
+
+    # stack entries: (state, parent_state, action_str, g)
+    stack: List[Tuple[DeepCoreState, Optional[DeepCoreState], Optional[str], int]] = [(start, None, None, 0)]
+    explored: Set[DeepCoreState] = set()
+    parent: Dict[DeepCoreState, Tuple[Optional[DeepCoreState], Optional[str]]] = {}
+
+    while stack:
+        metrics.max_frontier_size = max(metrics.max_frontier_size, len(stack))
+        metrics.max_memory_size = max(metrics.max_memory_size, len(stack) + len(explored))
+        state, prev, act, g = stack.pop()
+        if state in explored:
+            continue
+        explored.add(state)
+        parent[state] = (prev, act)
+
+        if env.is_goal(state):
+            return _finish_solved(metrics, parent, state, g)
+
+        if max_expansions is not None and metrics.nodes_expanded >= max_expansions:
+            metrics.status_message = LIMIT_MESSAGE
+            return metrics
+
+        metrics.nodes_expanded += 1
+        metrics.explored_order.append(state.bot_pos)
+        # reversed() so that the first successor is explored first
+        for action, nxt, step_cost in reversed(env.get_successors(state)):
+            metrics.nodes_generated += 1
+            if nxt not in explored:
+                stack.append((nxt, state, action.value, g + step_cost))
+
+    metrics.status_message = "No solution found."
+    return metrics
 
 
 def iterative_deepening_search(
