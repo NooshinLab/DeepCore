@@ -170,11 +170,48 @@ def bidirectional_search(env: DeepCoreEnv) -> Optional[SearchMetrics]:
 
 
 # =============================================================================
-# 4. Uniform Cost Search (UCS) — [STUDENT TODO]
+# 4. Uniform Cost Search (UCS)
 # =============================================================================
 def uniform_cost_search(env: DeepCoreEnv) -> Optional[SearchMetrics]:
-    """TODO: Implement Uniform Cost Search ordering the priority queue by path cost g(n)."""
-    raise NotImplementedError
+    """
+    Uniform Cost Search: priority queue ordered by path cost g(n).
+
+    Lazy deletion handles the decrease-key operation (a cheaper path to a state
+    already in the queue simply pushes a second entry).  The goal test is
+    applied when a node is popped, which is what guarantees optimality.
+    """
+    metrics = SearchMetrics(algorithm_name="UCS")
+    start = env.get_initial_state()
+    counter = itertools.count()
+    frontier: List[Tuple[int, int, DeepCoreState]] = [(0, next(counter), start)]
+    best_g: Dict[DeepCoreState, int] = {start: 0}
+    parent: Dict[DeepCoreState, Tuple[Optional[DeepCoreState], Optional[str]]] = {start: (None, None)}
+    explored: Set[DeepCoreState] = set()
+
+    while frontier:
+        metrics.max_frontier_size = max(metrics.max_frontier_size, len(frontier))
+        metrics.max_memory_size = max(metrics.max_memory_size, len(frontier) + len(explored))
+        g, _, state = heapq.heappop(frontier)
+        if state in explored or g > best_g[state]:
+            continue
+        if env.is_goal(state):
+            return _finish_solved(metrics, parent, state, g)
+        explored.add(state)
+        metrics.nodes_expanded += 1
+        metrics.explored_order.append(state.bot_pos)
+
+        for action, nxt, step_cost in env.get_successors(state):
+            metrics.nodes_generated += 1
+            ng = g + step_cost
+            if nxt in explored:
+                continue
+            if nxt not in best_g or ng < best_g[nxt]:
+                best_g[nxt] = ng
+                parent[nxt] = (state, action.value)
+                heapq.heappush(frontier, (ng, next(counter), nxt))
+
+    metrics.status_message = "No solution found."
+    return metrics
 
 
 # =============================================================================
